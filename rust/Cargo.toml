@@ -1,0 +1,15 @@
+[package]
+name = "grayck_core"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Pure Safe Rust canonicalizer, lexical scanner, and dual-tier Boolean partition/ROBDD kernel for grayck."
+
+[lib]
+name = "grayck_core"
+path = "src/lib.rs"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "grayck-worker"
+path = "src/main.rs"
