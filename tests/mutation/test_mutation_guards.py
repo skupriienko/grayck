@@ -6,8 +6,8 @@ import pytest
 
 from grayck import (
     GrayCodeError,
-    bwc_contract,
     compile_to_csi,
+    rule_contract,
     scan_text,
     verify_explicit_partition,
 )
@@ -44,7 +44,7 @@ def test_mutation_security_flags_individual_triggers() -> None:
 
 
 def test_mutation_sibling_same_polarity_vs_opposite_polarity() -> None:
-    # Overlapping siblings with SAME polarity (0 vs 0) -> total 2-color, NO conflict.
+    # Overlapping siblings with SAME polarity (0 vs 0) -> total partition, NO conflict.
     same = verify_explicit_partition(
         2,
         ["a", "b"],
@@ -56,8 +56,8 @@ def test_mutation_sibling_same_polarity_vs_opposite_polarity() -> None:
         force_python=True,
     )
     assert same.has_sibling_conflict is False
-    assert same.is_total_2color is True
-    assert same.white_fraction == pytest.approx(0.25)
+    assert same.is_total_partition is True
+    assert same.positive_fraction == pytest.approx(0.25)
 
     # Overlapping siblings with OPPOSITE polarity (0 vs 1) -> conflict witness (True, True).
     opp = verify_explicit_partition(
@@ -71,7 +71,7 @@ def test_mutation_sibling_same_polarity_vs_opposite_polarity() -> None:
         force_python=True,
     )
     assert opp.has_sibling_conflict is True
-    assert opp.is_total_2color is False
+    assert opp.is_total_partition is False
     assert opp.conflict_witness == {"a": True, "b": True}
 
 
@@ -84,7 +84,7 @@ def test_mutation_tier_boundary_16_bitset_vs_17_robdd() -> None:
         force_python=True,
     )
     assert r16.tier_used == "bitset"
-    assert r16.white_fraction == pytest.approx(0.5)
+    assert r16.positive_fraction == pytest.approx(0.5)
 
     r17 = verify_explicit_partition(
         17,
@@ -94,7 +94,7 @@ def test_mutation_tier_boundary_16_bitset_vs_17_robdd() -> None:
         force_python=True,
     )
     assert r17.tier_used == "robdd"
-    assert r17.white_fraction == pytest.approx(0.5)
+    assert r17.positive_fraction == pytest.approx(0.5)
     assert r17.bdd_nodes >= 1
 
 
@@ -103,18 +103,18 @@ def test_mutation_negated_guard_and_contract_boundary() -> None:
     res = compile_to_csi(spec, force_python=True)
     assert res.formula.rule.variables == ("internal", "external_proxy")
     assert res.partition is not None
-    assert res.partition.white_fraction == pytest.approx(0.75)
+    assert res.partition.positive_fraction == pytest.approx(0.75)
 
-    @bwc_contract(spec, white_value=True, black_value=False, force_python=True)
+    @rule_contract(spec, positive_value=True, negative_value=False, force_python=True)
     def must_auth(*, internal: bool = False, external_proxy: bool = False) -> bool:
         return not (internal and not external_proxy)
 
-    assert must_auth.bwc_verify()["verified"] is True
+    assert must_auth.rule_verify()["verified"] is True
 
-    # Mutating `not external_proxy` -> `external_proxy` must fail bwc_verify!
-    @bwc_contract(spec, white_value=True, black_value=False, force_python=True)
+    # Mutating `not external_proxy` -> `external_proxy` must fail rule_verify!
+    @rule_contract(spec, positive_value=True, negative_value=False, force_python=True)
     def broken_auth(*, internal: bool = False, external_proxy: bool = False) -> bool:
         return not (internal and external_proxy)
 
     with pytest.raises(GrayCodeError):
-        broken_auth.bwc_verify()
+        broken_auth.rule_verify()

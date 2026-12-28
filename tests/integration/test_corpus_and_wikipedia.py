@@ -268,19 +268,19 @@ def test_wikipedia_lease_12_languages_native_leads_idempotence_and_projection() 
         assert re_res.canonical_formula == res.canonical_formula
 
 
-def test_wikipedia_lease_12_languages_exact_convergence_and_2color_determinism() -> None:
-    """All 12 languages for Lease converge to identical SHA-256 and deterministic 2-color partition."""
+def test_wikipedia_lease_12_languages_exact_convergence_and_partition_determinism() -> None:
+    """All 12 languages for Lease converge to identical SHA-256 and deterministic binary partition."""
     mined = GlossaryMiner.learn_glossary_from_markdown(WIKIPEDIA_LEASE_PARTICLE_GLOSSARY_MD)
     lex = DEFAULT_LEXICON.with_pins(mined)
 
     anchor_en = WIKIPEDIA_LEASE_RULES_12["EN"]
     anchor_res = compile_to_csi(anchor_en, lexicon=lex, force_python=True)
     assert anchor_res.partition is not None
-    assert anchor_res.partition.is_total_2color is True
+    assert anchor_res.partition.is_total_partition is True
     assert anchor_res.partition.has_sibling_conflict is False
     assert anchor_res.partition.vacuous_exception_ids == ()
-    assert anchor_res.partition.white_fraction == pytest.approx(0.75)
-    assert anchor_res.partition.black_fraction == pytest.approx(0.25)
+    assert anchor_res.partition.positive_fraction == pytest.approx(0.75)
+    assert anchor_res.partition.negative_fraction == pytest.approx(0.25)
     assert len(anchor_res.partition.flip_witnesses) == 2
 
     digests: dict[str, str] = {}
@@ -294,9 +294,9 @@ def test_wikipedia_lease_12_languages_exact_convergence_and_2color_determinism()
         )
         assert res.sha256 == anchor_res.sha256, f"{lang} SHA-256 drift"
         assert res.partition is not None
-        assert res.partition.is_total_2color is True
-        assert res.partition.white_fraction == pytest.approx(0.75)
-        assert res.partition.black_fraction == pytest.approx(0.25)
+        assert res.partition.is_total_partition is True
+        assert res.partition.positive_fraction == pytest.approx(0.75)
+        assert res.partition.negative_fraction == pytest.approx(0.25)
         assert len(res.partition.flip_witnesses) == 2
         digests[lang] = res.sha256
 
@@ -343,7 +343,7 @@ def test_wikipedia_deontic_and_sat_12_languages_convergence(
     rules_by_lang: dict[str, str],
     expected_formula: str,
 ) -> None:
-    """All 12 languages for Deontic Logic and SAT converge to one canonical AST & 2-color proof."""
+    """All 12 languages for Deontic Logic and SAT converge to one canonical AST & binary proof."""
     assert tuple(rules_by_lang.keys()) == LANGUAGES_12
     mined_pins = GlossaryMiner.learn_glossary_from_markdown(glossary_md)
     assert len(mined_pins) == 6, f"{topic_name}: expected 6 mined canonical pins"
@@ -364,11 +364,11 @@ def test_wikipedia_deontic_and_sat_12_languages_convergence(
         assert re_res.sha256 == res.sha256
 
         part = verify_rule_partition(res.formula.rule, force_python=True)
-        assert part.is_total_2color is True
+        assert part.is_total_partition is True
         assert part.has_sibling_conflict is False
         assert part.vacuous_exception_ids == ()
-        assert part.white_fraction == pytest.approx(0.75)
-        assert part.black_fraction == pytest.approx(0.25)
+        assert part.positive_fraction == pytest.approx(0.75)
+        assert part.negative_fraction == pytest.approx(0.25)
         assert len(part.flip_witnesses) == 2
 
     conv = converge_chain(

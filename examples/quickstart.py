@@ -1,13 +1,13 @@
-"""Quickstart example demonstrating grayck compilation, convergence, and @bwc_contract."""
+"""Quickstart example demonstrating grayck compilation, convergence, and @rule_contract."""
 
 from __future__ import annotations
 
 from grayck import (
-    bwc_contract,
     compile_to_csi,
     converge_chain,
     emit_python_function,
     emit_rust_function,
+    rule_contract,
     verify_rule_partition,
 )
 
@@ -25,7 +25,7 @@ PARAPHRASE = (
 )
 
 
-@bwc_contract(ORIGINAL, white_value="tenant", black_value="landlord")
+@rule_contract(ORIGINAL, positive_value="tenant", negative_value="landlord")
 def who_pays(*, garden: bool = False, winter: bool = False) -> str:
     if garden and not winter:
         return "landlord"
@@ -43,12 +43,12 @@ def main() -> None:
 
     report = verify_rule_partition(res.formula.rule)
     print(
-        f"Partition:        tier={report.tier_used}, total={report.is_total_2color}, "
-        f"white={report.white_fraction:.2%}, flips={len(report.flip_witnesses)}"
+        f"Partition:        tier={report.tier_used}, total={report.is_total_partition}, "
+        f"positive={report.positive_fraction:.2%}, flips={len(report.flip_witnesses)}"
     )
 
-    verified = who_pays.bwc_verify()
-    print("@bwc_contract:    ", verified)
+    verified = who_pays.rule_verify()
+    print("@rule_contract:   ", verified)
     print("\n--- Generated Python ---\n" + emit_python_function(res.formula.rule, "who_pays"))
     print("--- Generated Rust ---\n" + emit_rust_function(res.formula.rule, "who_pays"))
 

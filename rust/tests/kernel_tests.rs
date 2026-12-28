@@ -209,7 +209,7 @@ fn test_damerau_levenshtein_and_suggest_canonical() {
 }
 
 // ============================================================================
-// 3. Dual-Tier Boolean 2-Color Partition Engine (BitSet + ROBDD)
+// 3. Dual-Tier Binary Boolean Partition Engine (BitSet + ROBDD)
 // ============================================================================
 
 fn garden_winter_exceptions() -> (Vec<String>, Vec<ExceptionSpec>) {
@@ -220,14 +220,14 @@ fn garden_winter_exceptions() -> (Vec<String>, Vec<ExceptionSpec>) {
             depth: 1,
             parent_id: None,
             guard_dnf: vec![vec![1]], // garden
-            polarity: 0,              // landlord pays (BLACK)
+            polarity: 0,              // landlord pays (NEGATIVE)
         },
         ExceptionSpec {
             id: 2,
             depth: 2,
             parent_id: Some(1),
             guard_dnf: vec![vec![2]], // winter
-            polarity: 1,              // tenant pays (WHITE)
+            polarity: 1,              // tenant pays (POSITIVE)
         },
     ];
     (vars, excs)
@@ -239,12 +239,12 @@ fn test_garden_winter_bitset_and_robdd_parity() {
     let res = verify_partition(2, &vars, 1, &excs).expect("garden-winter must verify");
 
     assert_eq!(res.tier_used, "bitset");
-    assert!(res.is_total_2color);
+    assert!(res.is_total_partition);
     assert!(!res.has_sibling_conflict);
     assert!(res.conflict_witness.is_none());
     assert!(res.vacuous_exception_ids.is_empty());
-    assert!((res.white_fraction - 0.75).abs() < 1e-12);
-    assert!((res.black_fraction - 0.25).abs() < 1e-12);
+    assert!((res.positive_fraction - 0.75).abs() < 1e-12);
+    assert!((res.negative_fraction - 0.25).abs() < 1e-12);
     assert_eq!(res.bdd_nodes, 0);
     assert_eq!(res.flip_witnesses.len(), 2);
 
@@ -276,12 +276,12 @@ fn test_garden_winter_bitset_and_robdd_parity() {
     let robdd = verify_partition_robdd(2, &vars, 1, &excs).expect("robdd verify");
     assert_eq!(robdd.tier_used, "robdd");
     assert!(robdd.bdd_nodes > 0);
-    assert_eq!(robdd.is_total_2color, res.is_total_2color);
+    assert_eq!(robdd.is_total_partition, res.is_total_partition);
     assert_eq!(robdd.has_sibling_conflict, res.has_sibling_conflict);
     assert_eq!(robdd.conflict_witness, res.conflict_witness);
     assert_eq!(robdd.vacuous_exception_ids, res.vacuous_exception_ids);
-    assert!((robdd.white_fraction - res.white_fraction).abs() < 1e-12);
-    assert!((robdd.black_fraction - res.black_fraction).abs() < 1e-12);
+    assert!((robdd.positive_fraction - res.positive_fraction).abs() < 1e-12);
+    assert!((robdd.negative_fraction - res.negative_fraction).abs() < 1e-12);
     assert_eq!(robdd.flip_witnesses, res.flip_witnesses);
 }
 
@@ -309,7 +309,7 @@ fn test_sibling_conflict_and_agreeing_siblings_parity() {
     let bs = verify_partition_bitset(3, &vars, 1, &conflicting).expect("bitset");
     let bd = verify_partition_robdd(3, &vars, 1, &conflicting).expect("robdd");
     assert!(bs.has_sibling_conflict);
-    assert!(!bs.is_total_2color);
+    assert!(!bs.is_total_partition);
     let expected_witness: BTreeMap<String, bool> = [
         ("garden".to_string(), true),
         ("winter".to_string(), true),
@@ -341,8 +341,8 @@ fn test_sibling_conflict_and_agreeing_siblings_parity() {
     let bs2 = verify_partition_bitset(3, &vars, 1, &agreeing).expect("bitset");
     let bd2 = verify_partition_robdd(3, &vars, 1, &agreeing).expect("robdd");
     assert!(!bs2.has_sibling_conflict);
-    assert!(bs2.is_total_2color);
-    assert!((bs2.white_fraction - 0.25).abs() < 1e-12);
+    assert!(bs2.is_total_partition);
+    assert!((bs2.positive_fraction - 0.25).abs() < 1e-12);
     assert_eq!(bs2.flip_witnesses, bd2.flip_witnesses);
     assert_eq!(bs2.vacuous_exception_ids, bd2.vacuous_exception_ids);
 }
@@ -419,7 +419,7 @@ fn test_robdd_scaling_24_40_and_64_vars() {
     let r24 = verify_partition(24, &vars24, 1, &excs24).expect("24-var ROBDD");
     let elapsed24 = t24.elapsed();
     assert_eq!(r24.tier_used, "robdd");
-    assert!(r24.is_total_2color);
+    assert!(r24.is_total_partition);
     assert!(r24.vacuous_exception_ids.is_empty());
     assert!(r24.bdd_nodes > 0);
     assert_eq!(r24.flip_witnesses.len(), 8);
@@ -428,7 +428,7 @@ fn test_robdd_scaling_24_40_and_64_vars() {
         "24-var ROBDD took too long: {elapsed24:?}"
     );
     // Exact alternating sum: 1 - 1/2 + 1/4 - 1/8 + 1/16 - 1/32 + 1/64 - 1/128 + 1/256 = 171/256
-    assert!((r24.white_fraction - (171.0 / 256.0)).abs() < 1e-12);
+    assert!((r24.positive_fraction - (171.0 / 256.0)).abs() < 1e-12);
 
     // 40-variable chain of 12 alternating nested exceptions + 1 vacuous branch.
     let vars40: Vec<String> = (0..40).map(|i| format!("p{i}")).collect();
@@ -453,7 +453,7 @@ fn test_robdd_scaling_24_40_and_64_vars() {
     let r40 = verify_partition(40, &vars40, 1, &excs40).expect("40-var ROBDD");
     let elapsed40 = t40.elapsed();
     assert_eq!(r40.tier_used, "robdd");
-    assert!(r40.is_total_2color);
+    assert!(r40.is_total_partition);
     assert_eq!(r40.vacuous_exception_ids, vec![99]);
     assert_eq!(r40.flip_witnesses.len(), 12);
     assert!(r40.bdd_nodes > 0);
@@ -495,10 +495,10 @@ fn test_robdd_scaling_24_40_and_64_vars() {
     let r64 = verify_partition(64, &vars64, 1, &excs64).expect("64-var ROBDD");
     let elapsed64 = t64.elapsed();
     assert_eq!(r64.tier_used, "robdd");
-    assert!(r64.is_total_2color);
-    // Black only when b0=T & b63=T & b31=F => 1/8 = 0.125, White = 0.875.
-    assert!((r64.black_fraction - 0.125).abs() < 1e-12);
-    assert!((r64.white_fraction - 0.875).abs() < 1e-12);
+    assert!(r64.is_total_partition);
+    // Negative only when b0=T & b63=T & b31=F => 1/8 = 0.125, Positive = 0.875.
+    assert!((r64.negative_fraction - 0.125).abs() < 1e-12);
+    assert!((r64.positive_fraction - 0.875).abs() < 1e-12);
     assert_eq!(r64.flip_witnesses.len(), 2);
     eprintln!(
         "ROBDD timings: 24-var(8 exc)={:?} ({} nodes), 40-var(13 exc)={:?} ({} nodes), 64-var(2 exc)={:?} ({} nodes)",
@@ -523,8 +523,8 @@ fn test_partition_validation_errors_and_zero_vars() {
     )
     .expect("0-var partition");
     assert_eq!(zero_res.tier_used, "bitset");
-    assert!((zero_res.white_fraction - 0.0).abs() < 1e-12);
-    assert!((zero_res.black_fraction - 1.0).abs() < 1e-12);
+    assert!((zero_res.positive_fraction - 0.0).abs() < 1e-12);
+    assert!((zero_res.negative_fraction - 1.0).abs() < 1e-12);
 
     // > 64 vars rejected.
     assert!(verify_partition(65, &[], 1, &[]).is_err());
@@ -598,9 +598,9 @@ fn test_json_dispatcher_all_ops_and_errors() {
     let part_resp = handle_json_line(part_req);
     assert!(part_resp.contains(r#""ok":true"#));
     assert!(part_resp.contains(r#""tier_used":"bitset""#));
-    assert!(part_resp.contains(r#""is_total_2color":true"#));
-    assert!(part_resp.contains(r#""white_fraction":0.75"#));
-    assert!(part_resp.contains(r#""black_fraction":0.25"#));
+    assert!(part_resp.contains(r#""is_total_partition":true"#));
+    assert!(part_resp.contains(r#""positive_fraction":0.75"#));
+    assert!(part_resp.contains(r#""negative_fraction":0.25"#));
 
     // Malformed JSON and unknown ops return {"ok":false,"error":...} without panicking.
     for bad in [
@@ -653,7 +653,7 @@ fn test_worker_binary_stdio_batch_roundtrip() {
     assert!(lines[2].contains(r#""is_normative":false"#));
     assert!(lines[2].contains(r#""gray_tokens":[]"#));
     assert!(lines[3].contains(r#""tier_used":"robdd""#));
-    assert!(lines[3].contains(r#""white_fraction":0.5"#));
+    assert!(lines[3].contains(r#""positive_fraction":0.5"#));
     assert!(lines[4].starts_with(r#"{"ok":false,"error":"#));
 }
 
@@ -687,13 +687,13 @@ fn test_16_var_bitset_vs_robdd_exact_parity() {
     let bd = verify_partition_robdd(16, &vars, 1, &excs).expect("16-var robdd");
     assert_eq!(bs.tier_used, "bitset");
     assert_eq!(bd.tier_used, "robdd");
-    assert_eq!(bs.is_total_2color, bd.is_total_2color);
+    assert_eq!(bs.is_total_partition, bd.is_total_partition);
     assert_eq!(bs.has_sibling_conflict, bd.has_sibling_conflict);
     assert_eq!(bs.conflict_witness, bd.conflict_witness);
     assert_eq!(bs.vacuous_exception_ids, vec![3]);
     assert_eq!(bs.vacuous_exception_ids, bd.vacuous_exception_ids);
-    assert!((bs.white_fraction - bd.white_fraction).abs() < 1e-12);
-    assert!((bs.black_fraction - bd.black_fraction).abs() < 1e-12);
+    assert!((bs.positive_fraction - bd.positive_fraction).abs() < 1e-12);
+    assert!((bs.negative_fraction - bd.negative_fraction).abs() < 1e-12);
     assert_eq!(bs.flip_witnesses, bd.flip_witnesses);
 }
 

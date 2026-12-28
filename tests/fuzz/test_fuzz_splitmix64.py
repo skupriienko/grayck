@@ -83,9 +83,9 @@ def test_splitmix64_fuzz_robdd_partition_invariants() -> None:
             n_vars, var_names, base_pol, exceptions, force_python=True
         )
         assert report.tier_used == "robdd"
-        assert report.is_total_2color == (not report.has_sibling_conflict)
-        assert report.white_fraction + report.black_fraction == pytest.approx(1.0)
-        assert 0.0 <= report.white_fraction <= 1.0
+        assert report.is_total_partition == (not report.has_sibling_conflict)
+        assert report.positive_fraction + report.negative_fraction == pytest.approx(1.0)
+        assert 0.0 <= report.positive_fraction <= 1.0
         for w in report.flip_witnesses:
             diffs = [k for k in var_names if w.base_state[k] != w.flipped_state[k]]
             assert diffs == [w.flipped_var]
@@ -109,4 +109,4 @@ def test_splitmix64_long_fuzz_64_vars() -> None:
         ]
         report = verify_explicit_partition(64, var_names, 1, excs, force_python=True)
         assert report.tier_used == "robdd"
-        assert report.white_fraction + report.black_fraction == pytest.approx(1.0)
+        assert report.positive_fraction + report.negative_fraction == pytest.approx(1.0)

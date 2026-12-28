@@ -641,19 +641,19 @@ def _combine_children_bitset(
     all_mask: int,
 ) -> tuple[int, int]:
     seen_active = 0
-    kid_color = 0
+    kid_pol = 0
     conflict = 0
     for kid in kids:
         if kid == skip_idx:
             continue
         overlap = seen_active & active[kid]
         if overlap:
-            conflict |= overlap & (kid_color ^ eff[kid])
+            conflict |= overlap & (kid_pol ^ eff[kid])
         a = active[kid]
-        kid_color = (a & eff[kid]) | ((all_mask ^ a) & kid_color)
+        kid_pol = (a & eff[kid]) | ((all_mask ^ a) & kid_pol)
         seen_active |= a
     own = all_mask if own_polarity == 1 else 0
-    combined = (seen_active & kid_color) | ((all_mask ^ seen_active) & own)
+    combined = (seen_active & kid_pol) | ((all_mask ^ seen_active) & own)
     return combined, conflict
 
 
@@ -674,30 +674,30 @@ def _compute_root_without_bitset(
 
     while cur_parent is not None:
         seen_active = 0
-        kid_color = 0
+        kid_pol = 0
         for kid in children[cur_parent]:
             if kid == cur_skip:
                 continue
             kid_eff = overrides.get(kid, eff[kid])
             a = active[kid]
-            kid_color = (a & kid_eff) | ((all_mask ^ a) & kid_color)
+            kid_pol = (a & kid_eff) | ((all_mask ^ a) & kid_pol)
             seen_active |= a
         own = all_mask if exceptions[cur_parent]["polarity"] == 1 else 0
-        overrides[cur_parent] = (seen_active & kid_color) | ((all_mask ^ seen_active) & own)
+        overrides[cur_parent] = (seen_active & kid_pol) | ((all_mask ^ seen_active) & own)
         cur_skip = None
         cur_parent = parent_idx[cur_parent]
 
     seen_active = 0
-    kid_color = 0
+    kid_pol = 0
     for kid in root_children:
         if kid == cur_skip:
             continue
         kid_eff = overrides.get(kid, eff[kid])
         a = active[kid]
-        kid_color = (a & kid_eff) | ((all_mask ^ a) & kid_color)
+        kid_pol = (a & kid_eff) | ((all_mask ^ a) & kid_pol)
         seen_active |= a
     own = all_mask if base_polarity == 1 else 0
-    return (seen_active & kid_color) | ((all_mask ^ seen_active) & own)
+    return (seen_active & kid_pol) | ((all_mask ^ seen_active) & own)
 
 
 def _find_bitset_flip_for_var(
@@ -790,8 +790,8 @@ def _verify_partition_bitset(
         first_state = (total_conflict & -total_conflict).bit_length() - 1
         conflict_witness = _msb_bits_to_state(first_state, num_vars, var_names)
 
-    white_fraction = root_eff.bit_count() / float(n_states)
-    black_fraction = 1.0 - white_fraction
+    positive_fraction = root_eff.bit_count() / float(n_states)
+    negative_fraction = 1.0 - positive_fraction
 
     vacuous_ids: list[int] = []
     flip_witnesses: list[dict[str, Any]] = []
@@ -846,12 +846,12 @@ def _verify_partition_bitset(
     return {
         "ok": True,
         "tier_used": "bitset",
-        "is_total_2color": not has_conflict,
+        "is_total_partition": not has_conflict,
         "has_sibling_conflict": has_conflict,
         "conflict_witness": conflict_witness,
         "vacuous_exception_ids": vacuous_ids,
-        "white_fraction": white_fraction,
-        "black_fraction": black_fraction,
+        "positive_fraction": positive_fraction,
+        "negative_fraction": negative_fraction,
         "bdd_nodes": 0,
         "flip_witnesses": flip_witnesses,
         "engine": "python",
@@ -1025,19 +1025,19 @@ def _combine_children_bdd(
     eff: Sequence[int],
 ) -> tuple[int, int]:
     seen_active = 0
-    kid_color = 0
+    kid_pol = 0
     conflict = 0
     for kid in kids:
         if kid == skip_idx:
             continue
         overlap = mgr.and_(seen_active, active[kid])
         if overlap != 0:
-            disagree = mgr.and_(overlap, mgr.xor(kid_color, eff[kid]))
+            disagree = mgr.and_(overlap, mgr.xor(kid_pol, eff[kid]))
             conflict = mgr.or_(conflict, disagree)
-        kid_color = mgr.ite(active[kid], eff[kid], kid_color)
+        kid_pol = mgr.ite(active[kid], eff[kid], kid_pol)
         seen_active = mgr.or_(seen_active, active[kid])
     own = 1 if own_polarity == 1 else 0
-    return mgr.ite(seen_active, kid_color, own), conflict
+    return mgr.ite(seen_active, kid_pol, own), conflict
 
 
 def _compute_root_without_bdd(
@@ -1057,28 +1057,28 @@ def _compute_root_without_bdd(
 
     while cur_parent is not None:
         seen_active = 0
-        kid_color = 0
+        kid_pol = 0
         for kid in children[cur_parent]:
             if kid == cur_skip:
                 continue
             kid_eff = overrides.get(kid, eff[kid])
-            kid_color = mgr.ite(active[kid], kid_eff, kid_color)
+            kid_pol = mgr.ite(active[kid], kid_eff, kid_pol)
             seen_active = mgr.or_(seen_active, active[kid])
         own = 1 if exceptions[cur_parent]["polarity"] == 1 else 0
-        overrides[cur_parent] = mgr.ite(seen_active, kid_color, own)
+        overrides[cur_parent] = mgr.ite(seen_active, kid_pol, own)
         cur_skip = None
         cur_parent = parent_idx[cur_parent]
 
     seen_active = 0
-    kid_color = 0
+    kid_pol = 0
     for kid in root_children:
         if kid == cur_skip:
             continue
         kid_eff = overrides.get(kid, eff[kid])
-        kid_color = mgr.ite(active[kid], kid_eff, kid_color)
+        kid_pol = mgr.ite(active[kid], kid_eff, kid_pol)
         seen_active = mgr.or_(seen_active, active[kid])
     own = 1 if base_polarity == 1 else 0
-    return mgr.ite(seen_active, kid_color, own)
+    return mgr.ite(seen_active, kid_pol, own)
 
 
 def _find_bdd_flip_for_var(
@@ -1177,8 +1177,8 @@ def _verify_partition_robdd(
         else None
     )
 
-    white_fraction = mgr.sat_fraction(root_eff)
-    black_fraction = 1.0 - white_fraction
+    positive_fraction = mgr.sat_fraction(root_eff)
+    negative_fraction = 1.0 - positive_fraction
 
     vacuous_ids: list[int] = []
     flip_witnesses: list[dict[str, Any]] = []
@@ -1233,12 +1233,12 @@ def _verify_partition_robdd(
     return {
         "ok": True,
         "tier_used": "robdd",
-        "is_total_2color": not has_conflict,
+        "is_total_partition": not has_conflict,
         "has_sibling_conflict": has_conflict,
         "conflict_witness": conflict_witness,
         "vacuous_exception_ids": vacuous_ids,
-        "white_fraction": white_fraction,
-        "black_fraction": black_fraction,
+        "positive_fraction": positive_fraction,
+        "negative_fraction": negative_fraction,
         "bdd_nodes": mgr.node_count(),
         "flip_witnesses": flip_witnesses,
         "engine": "python",
@@ -1253,7 +1253,7 @@ def verify_partition_py(
     *,
     force_tier: str | None = None,
 ) -> dict[str, Any]:
-    """Pure-Python dual-tier 2-color Boolean partition prover (bitset <= 16, ROBDD <= 64)."""
+    """Pure-Python dual-tier binary Boolean partition prover (bitset <= 16, ROBDD <= 64)."""
     resolved_names, normalized_excs, parent_idx, root_children, children, topo_order = (
         _validate_and_build_tree(num_vars, var_names, base_polarity, exceptions)
     )

@@ -229,18 +229,18 @@ def _evaluate_spec_on_bits(
 
 @dataclass(frozen=True, slots=True)
 class PartitionReport:
-    """Verification report from the dual-tier 2-color Boolean partition prover."""
+    """Verification report from the dual-tier binary Boolean partition prover."""
 
     tier_used: str
     num_vars: int
     var_names: tuple[str, ...]
     base_polarity: int
-    is_total_2color: bool
+    is_total_partition: bool
     has_sibling_conflict: bool
     conflict_witness: dict[str, bool] | None
     vacuous_exception_ids: tuple[int, ...]
-    white_fraction: float
-    black_fraction: float
+    positive_fraction: float
+    negative_fraction: float
     bdd_nodes: int
     flip_witnesses: tuple[FlipWitness, ...]
     engine: str = "python"
@@ -280,7 +280,7 @@ class PartitionReport:
                 {
                     "state": state,
                     "polarity": pol,
-                    "color": "WHITE" if pol == 1 else "BLACK",
+                    "decision": "POSITIVE" if pol == 1 else "NEGATIVE",
                     "conflict": conflict,
                 }
             )
@@ -292,14 +292,14 @@ class PartitionReport:
             "num_vars": self.num_vars,
             "var_names": list(self.var_names),
             "base_polarity": self.base_polarity,
-            "is_total_2color": self.is_total_2color,
+            "is_total_partition": self.is_total_partition,
             "has_sibling_conflict": self.has_sibling_conflict,
             "conflict_witness": (
                 dict(self.conflict_witness) if self.conflict_witness is not None else None
             ),
             "vacuous_exception_ids": list(self.vacuous_exception_ids),
-            "white_fraction": self.white_fraction,
-            "black_fraction": self.black_fraction,
+            "positive_fraction": self.positive_fraction,
+            "negative_fraction": self.negative_fraction,
             "bdd_nodes": self.bdd_nodes,
             "flip_witnesses": [w.to_dict() for w in self.flip_witnesses],
             "engine": self.engine,

@@ -1,4 +1,4 @@
-"""Bridge from DeonticRule AST / explicit DNF specs to the dual-tier 2-color partition prover."""
+"""Bridge from DeonticRule AST / explicit DNF specs to the dual-tier binary partition prover."""
 
 from __future__ import annotations
 
@@ -163,12 +163,12 @@ def _report_from_raw(
         num_vars=num_vars,
         var_names=tuple(var_names),
         base_polarity=base_polarity,
-        is_total_2color=bool(raw["is_total_2color"]),
+        is_total_partition=bool(raw["is_total_partition"]),
         has_sibling_conflict=bool(raw["has_sibling_conflict"]),
         conflict_witness=conflict_witness,
         vacuous_exception_ids=tuple(int(x) for x in raw.get("vacuous_exception_ids", [])),
-        white_fraction=float(raw["white_fraction"]),
-        black_fraction=float(raw["black_fraction"]),
+        positive_fraction=float(raw["positive_fraction"]),
+        negative_fraction=float(raw["negative_fraction"]),
         bdd_nodes=int(raw.get("bdd_nodes", 0)),
         flip_witnesses=witnesses,
         engine=str(raw.get("engine", "python")),
@@ -206,7 +206,7 @@ def verify_rule_partition(
     *,
     force_python: bool = False,
 ) -> PartitionReport:
-    """Compile a ``DeonticRule`` and verify its total 2-color Boolean partition."""
+    """Compile a ``DeonticRule`` and verify its total binary Boolean partition."""
     spec = build_partition_spec(rule)
     return verify_explicit_partition(
         num_vars=int(spec["num_vars"]),

@@ -50,7 +50,7 @@ def test_cli_all_seven_subcommands(capsys: pytest.CaptureFixture[str], tmp_path:
     # 3. verify --table --json
     assert cli_main(["verify", RENTAL_A, "--table", "--json", "--force-python"]) == 0
     ver_out = json.loads(capsys.readouterr().out)
-    assert ver_out["is_total_2color"] is True
+    assert ver_out["is_total_partition"] is True
     assert len(ver_out["truth_table"]) == 4
 
     # 4. codegen python / rust / pytest
@@ -152,12 +152,12 @@ def test_rust_worker_1to1_parity_when_available() -> None:
     p_py_2 = verify_partition(2, ["garden", "winter"], 1, excs_2, force_python=True)
     for key in (
         "tier_used",
-        "is_total_2color",
+        "is_total_partition",
         "has_sibling_conflict",
         "conflict_witness",
         "vacuous_exception_ids",
-        "white_fraction",
-        "black_fraction",
+        "positive_fraction",
+        "negative_fraction",
         "bdd_nodes",
         "flip_witnesses",
     ):
@@ -174,12 +174,12 @@ def test_rust_worker_1to1_parity_when_available() -> None:
     p_py_24 = verify_partition(n_vars, var_names, 1, excs_24, force_python=True)
     for key in (
         "tier_used",
-        "is_total_2color",
+        "is_total_partition",
         "has_sibling_conflict",
         "conflict_witness",
         "vacuous_exception_ids",
-        "white_fraction",
-        "black_fraction",
+        "positive_fraction",
+        "negative_fraction",
         "bdd_nodes",
         "flip_witnesses",
     ):
@@ -194,6 +194,7 @@ def test_repo_opsec_hygiene() -> None:
         bytes([115, 121, 110, 116, 101, 120]).decode("ascii"),
         bytes([116, 111, 107, 113, 111, 114]).decode("ascii"),
         bytes([98, 119, 105]).decode("ascii"),
+        bytes([98, 119, 99]).decode("ascii"),
         bytes([47, 104, 111, 109, 101, 47, 115, 101, 114, 104, 105, 105]).decode("ascii"),
     )
     checked_roots = [

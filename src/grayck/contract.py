@@ -1,4 +1,4 @@
-"""@bwc_contract decorator binding Python functions to verified Black-and-White Code specs."""
+"""@rule_contract decorator binding Python functions to verified deterministic deontic rule specs."""
 
 from __future__ import annotations
 
@@ -16,18 +16,18 @@ from .partition import verify_rule_partition
 F = TypeVar("F", bound=Callable[..., Any])
 
 
-class BwcContractFunction(Protocol):
-    """Protocol describing attributes attached by ``@bwc_contract``."""
+class RuleContractFunction(Protocol):
+    """Protocol describing attributes attached by ``@rule_contract``."""
 
-    bwc_result: CompilationResult
-    bwc_partition: PartitionReport
-    bwc_sha256: str
-    bwc_formula: str
+    rule_result: CompilationResult
+    rule_partition: PartitionReport
+    rule_sha256: str
+    rule_formula: str
 
-    def bwc_table(self) -> list[dict[str, Any]]: ...
-    def bwc_emit_python(self, func_name: str | None = None) -> str: ...
-    def bwc_emit_pytest(self, module_name: str = "generated_rule") -> str: ...
-    def bwc_verify(self) -> dict[str, Any]: ...
+    def rule_table(self) -> list[dict[str, Any]]: ...
+    def rule_emit_python(self, func_name: str | None = None) -> str: ...
+    def rule_emit_pytest(self, module_name: str = "generated_rule") -> str: ...
+    def rule_verify(self) -> dict[str, Any]: ...
     def __call__(self, *args: Any, **kwargs: Any) -> Any: ...
 
 
@@ -55,18 +55,18 @@ def _invoke_with_state(fn: Callable[..., Any], state: dict[str, bool]) -> Any:
     return fn(**state)
 
 
-def bwc_contract(
+def rule_contract(
     spec: str,
     *,
-    white_value: Any = True,
-    black_value: Any = False,
+    positive_value: Any = True,
+    negative_value: Any = False,
     strict: bool = False,
     verify_on_decorate: bool = False,
     scope: str = "auto",
     lexicon: QuotientLexicon | None = None,
     force_python: bool = False,
 ) -> Callable[[F], Any]:
-    """Attach a compiled & partition-verified Black-and-White Code contract to a function."""
+    """Attach a compiled & partition-verified deterministic deontic rule contract to a function."""
 
     def _decorator(fn: F) -> Any:
         compiled = compile_to_csi(
@@ -80,7 +80,7 @@ def bwc_contract(
             compiled.formula.rule,
             force_python=force_python,
         )
-        if strict and not partition.is_total_2color:
+        if strict and not partition.is_total_partition:
             raise GrayCodeError(
                 f"Contract has sibling conflict at {partition.conflict_witness}",
                 counterexample={"conflict_witness": partition.conflict_witness},
@@ -96,30 +96,30 @@ def bwc_contract(
             return fn(*args, **kwargs)
 
         def _expected_for(pol: int) -> Any:
-            return white_value if pol == 1 else black_value
+            return positive_value if pol == 1 else negative_value
 
-        def bwc_table() -> list[dict[str, Any]]:
+        def rule_table() -> list[dict[str, Any]]:
             return partition.truth_table()
 
-        def bwc_emit_python(func_name: str | None = None) -> str:
+        def rule_emit_python(func_name: str | None = None) -> str:
             return emit_python_function(
                 compiled.formula.rule,
                 func_name=func_name or fn.__name__,
-                white_label=white_value,
-                black_label=black_value,
+                positive_label=positive_value,
+                negative_label=negative_value,
             )
 
-        def bwc_emit_pytest(module_name: str = "generated_rule") -> str:
+        def rule_emit_pytest(module_name: str = "generated_rule") -> str:
             return emit_pytest_suite(
                 compiled.formula.rule,
                 partition,
                 func_name=fn.__name__,
                 module_name=module_name,
-                white_label=white_value,
-                black_label=black_value,
+                positive_label=positive_value,
+                negative_label=negative_value,
             )
 
-        def bwc_verify() -> dict[str, Any]:
+        def rule_verify() -> dict[str, Any]:
             checked_keys: set[tuple[tuple[str, bool], ...]] = set()
 
             def _check_one(
@@ -178,17 +178,17 @@ def bwc_contract(
             }
 
         wrapped: Any = wrapper
-        wrapped.bwc_result = compiled
-        wrapped.bwc_partition = partition
-        wrapped.bwc_sha256 = compiled.sha256
-        wrapped.bwc_formula = compiled.canonical_formula
-        wrapped.bwc_table = bwc_table
-        wrapped.bwc_emit_python = bwc_emit_python
-        wrapped.bwc_emit_pytest = bwc_emit_pytest
-        wrapped.bwc_verify = bwc_verify
+        wrapped.rule_result = compiled
+        wrapped.rule_partition = partition
+        wrapped.rule_sha256 = compiled.sha256
+        wrapped.rule_formula = compiled.canonical_formula
+        wrapped.rule_table = rule_table
+        wrapped.rule_emit_python = rule_emit_python
+        wrapped.rule_emit_pytest = rule_emit_pytest
+        wrapped.rule_verify = rule_verify
 
         if verify_on_decorate:
-            bwc_verify()
+            rule_verify()
 
         return wrapped
 

@@ -1,4 +1,4 @@
-"""grayck: Regenerative deontic interlingua compiler and 2-color Boolean partition verifier."""
+"""grayck: Deterministic deontic interlingua compiler and binary Boolean partition verifier."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from .ast_nodes import (
 )
 from .codegen import emit_pytest_suite, emit_python_function, emit_rust_function
 from .compiler import compile_to_csi, converge_chain, render_canonical_cnl
-from .contract import bwc_contract
+from .contract import rule_contract
 from .lexicon import (
     DEFAULT_LEXICON,
     DEFAULT_PINS,
@@ -60,7 +60,6 @@ __all__ = [
     "Term",
     "__version__",
     "build_partition_spec",
-    "bwc_contract",
     "canonicalize_text",
     "compile_to_csi",
     "converge_chain",
@@ -71,6 +70,7 @@ __all__ = [
     "find_worker_binary",
     "fnv1a_64",
     "render_canonical_cnl",
+    "rule_contract",
     "scan_text",
     "sha256_hex",
     "suggest_canonical",

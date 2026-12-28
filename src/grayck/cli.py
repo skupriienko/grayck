@@ -1,4 +1,4 @@
-"""Command-line interface for grayck / bwc (Black-and-White Code compiler)."""
+"""Command-line interface for grayck (deterministic deontic rule compiler)."""
 
 from __future__ import annotations
 
@@ -80,8 +80,8 @@ def _cmd_compile(args: argparse.Namespace) -> int:
     ]
     if res.partition is not None:
         lines.append(
-            f"Partition: tier={res.partition.tier_used} total_2color={res.partition.is_total_2color} "
-            f"white={res.partition.white_fraction:.4f} black={res.partition.black_fraction:.4f} "
+            f"Partition: tier={res.partition.tier_used} total_partition={res.partition.is_total_partition} "
+            f"positive={res.partition.positive_fraction:.4f} negative={res.partition.negative_fraction:.4f} "
             f"flips={len(res.partition.flip_witnesses)}"
         )
     _emit_output(res.to_dict(), as_json=args.json, human="\n".join(lines))
@@ -156,14 +156,14 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         payload["truth_table"] = report.truth_table()
 
     lines = [
-        f"Formula:         {formula_str}",
-        f"Tier / Engine:   {report.tier_used} / {report.engine}",
-        f"Total 2-Color:   {report.is_total_2color}",
-        f"SiblingConflict: {report.has_sibling_conflict}",
-        f"Vacuous IDs:     {list(report.vacuous_exception_ids)}",
-        f"White / Black:   {report.white_fraction:.4f} / {report.black_fraction:.4f}",
-        f"BDD Nodes:       {report.bdd_nodes}",
-        f"Flip Witnesses:  {len(report.flip_witnesses)}",
+        f"Formula:           {formula_str}",
+        f"Tier / Engine:     {report.tier_used} / {report.engine}",
+        f"Total Partition:   {report.is_total_partition}",
+        f"SiblingConflict:   {report.has_sibling_conflict}",
+        f"Vacuous IDs:       {list(report.vacuous_exception_ids)}",
+        f"Positive/Negative: {report.positive_fraction:.4f} / {report.negative_fraction:.4f}",
+        f"BDD Nodes:         {report.bdd_nodes}",
+        f"Flip Witnesses:    {len(report.flip_witnesses)}",
     ]
     if report.conflict_witness is not None:
         lines.append(f"ConflictWitness: {report.conflict_witness}")
@@ -176,10 +176,10 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     if args.table and report.num_vars <= 8:
         lines.append("Truth Table:")
         for row in report.truth_table():
-            lines.append(f"  {row['state']} -> {row['color']} ({row['polarity']})")
+            lines.append(f"  {row['state']} -> {row['decision']} ({row['polarity']})")
 
     _emit_output(payload, as_json=args.json, human="\n".join(lines))
-    if not report.is_total_2color:
+    if not report.is_total_partition:
         return 2
     if args.strict and report.vacuous_exception_ids:
         return 2
@@ -201,8 +201,8 @@ def _cmd_codegen(args: argparse.Namespace) -> int:
         code = emit_python_function(
             rule,
             func_name=args.func_name,
-            white_label=args.white_label,
-            black_label=args.black_label,
+            positive_label=args.positive_label,
+            negative_label=args.negative_label,
         )
     elif args.lang == "rust":
         code = emit_rust_function(rule, func_name=args.func_name)
@@ -213,8 +213,8 @@ def _cmd_codegen(args: argparse.Namespace) -> int:
             report,
             func_name=args.func_name,
             module_name=args.module_name,
-            white_label=args.white_label,
-            black_label=args.black_label,
+            positive_label=args.positive_label,
+            negative_label=args.negative_label,
         )
 
     payload = {
@@ -382,7 +382,7 @@ def _add_common_flags(p: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="grayck",
-        description="Regenerative deontic interlingua compiler and 2-color Boolean partition prover.",
+        description="Deterministic deontic interlingua compiler and binary Boolean partition prover.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -397,7 +397,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_lint.add_argument("--file", default=None, help="Read input text from file.")
     _add_common_flags(p_lint)
 
-    p_verify = sub.add_parser("verify", help="Verify total 2-color Boolean partition.")
+    p_verify = sub.add_parser("verify", help="Verify total binary Boolean partition.")
     p_verify.add_argument("text", nargs="?", default=None, help="Input text or '-' for stdin.")
     p_verify.add_argument("--file", default=None, help="Read input text from file.")
     p_verify.add_argument("--spec-json", default=None, help="Verify explicit DNF partition JSON.")
@@ -410,8 +410,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_codegen.add_argument("--lang", choices=["python", "rust", "pytest"], default="python")
     p_codegen.add_argument("--func-name", default="evaluate_rule")
     p_codegen.add_argument("--module-name", default="generated_rule")
-    p_codegen.add_argument("--white-label", default="WHITE")
-    p_codegen.add_argument("--black-label", default="BLACK")
+    p_codegen.add_argument("--positive-label", default="POSITIVE")
+    p_codegen.add_argument("--negative-label", default="NEGATIVE")
     _add_common_flags(p_codegen)
 
     p_conv = sub.add_parser("converge", help="Check multi-hop fixed-point semantic convergence.")

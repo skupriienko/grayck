@@ -1,4 +1,4 @@
-//! Dual-tier Boolean 2-color partition verification engine (`0` = BLACK, `1` = WHITE).
+//! Dual-tier binary Boolean partition verification engine (`0` = NEGATIVE, `1` = POSITIVE).
 //!
 //! - Tier A (`num_vars <= 16`): Packed `u64` bitset truth-table evaluator over `2^num_vars` states.
 //! - Tier B (`17 <= num_vars <= 64`): Hash-consed Reduced Ordered Binary Decision Diagram (ROBDD)
@@ -18,7 +18,7 @@ pub struct ExceptionSpec {
 }
 
 /// Minimal Hamming-distance-1 witness demonstrating that an exception flips the
-/// effective 2-color partition across a single guard boundary.
+/// effective binary partition across a single guard boundary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlipWitness {
     pub exception_id: usize,
@@ -34,12 +34,12 @@ pub struct FlipWitness {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartitionResult {
     pub tier_used: &'static str,
-    pub is_total_2color: bool,
+    pub is_total_partition: bool,
     pub has_sibling_conflict: bool,
     pub conflict_witness: Option<BTreeMap<String, bool>>,
     pub vacuous_exception_ids: Vec<usize>,
-    pub white_fraction: f64,
-    pub black_fraction: f64,
+    pub positive_fraction: f64,
+    pub negative_fraction: f64,
     pub bdd_nodes: usize,
     pub flip_witnesses: Vec<FlipWitness>,
 }
@@ -67,7 +67,7 @@ fn validate_and_build_tree(
     }
     if base_polarity > 1 {
         return Err(format!(
-            "base_polarity ({base_polarity}) must be 0 (BLACK) or 1 (WHITE)"
+            "base_polarity ({base_polarity}) must be 0 (NEGATIVE) or 1 (POSITIVE)"
         ));
     }
 
@@ -182,7 +182,7 @@ fn assignment_to_map(assignment: &[bool], var_names: &[String]) -> BTreeMap<Stri
         .collect()
 }
 
-/// Verify total 2-color Boolean partitioning, sibling conflicts, vacuity,
+/// Verify total binary Boolean partitioning, sibling conflicts, vacuity,
 /// and Hamming-1 flip witnesses using Tier A (`num_vars <= 16`) or Tier B (`17..=64`).
 ///
 /// # Errors
@@ -419,7 +419,7 @@ fn combine_children_bitset(
     n_states: usize,
 ) -> (BitSet, BitSet) {
     let mut seen_active = BitSet::constant(n_states, false);
-    let mut kid_color = BitSet::constant(n_states, false);
+    let mut kid_pol = BitSet::constant(n_states, false);
     let mut conflict = BitSet::constant(n_states, false);
 
     for &kid in kids {
@@ -428,15 +428,15 @@ fn combine_children_bitset(
         }
         let overlap = seen_active.and(&active[kid]);
         if !overlap.is_empty() {
-            let disagree = overlap.and(&kid_color.xor(&eff[kid]));
+            let disagree = overlap.and(&kid_pol.xor(&eff[kid]));
             conflict.or_assign(&disagree);
         }
-        kid_color = BitSet::ite(&active[kid], &eff[kid], &kid_color);
+        kid_pol = BitSet::ite(&active[kid], &eff[kid], &kid_pol);
         seen_active.or_assign(&active[kid]);
     }
 
     let own = BitSet::constant(n_states, own_polarity == 1);
-    let combined = BitSet::ite(&seen_active, &kid_color, &own);
+    let combined = BitSet::ite(&seen_active, &kid_pol, &own);
     (combined, conflict)
 }
 
@@ -488,9 +488,9 @@ fn verify_bitset_inner(tree: &ValidatedTree) -> PartitionResult {
         assignment_to_map(&assign, &tree.var_names)
     });
 
-    let white_count = root_eff.popcount();
-    let white_fraction = (white_count as f64) / (n_states as f64);
-    let black_fraction = 1.0 - white_fraction;
+    let positive_count = root_eff.popcount();
+    let positive_fraction = (positive_count as f64) / (n_states as f64);
+    let negative_fraction = 1.0 - positive_fraction;
 
     // Vacuity check and Hamming-1 flip witness synthesis per exception.
     let mut vacuous_exception_ids = Vec::new();
@@ -519,12 +519,12 @@ fn verify_bitset_inner(tree: &ValidatedTree) -> PartitionResult {
 
     PartitionResult {
         tier_used: "bitset",
-        is_total_2color: !has_sibling_conflict,
+        is_total_partition: !has_sibling_conflict,
         has_sibling_conflict,
         conflict_witness,
         vacuous_exception_ids,
-        white_fraction,
-        black_fraction,
+        positive_fraction,
+        negative_fraction,
         bdd_nodes: 0,
         flip_witnesses,
     }
@@ -543,34 +543,34 @@ fn compute_root_without_bitset(
 
     while let Some(p_idx) = cur_parent {
         let mut seen_active = BitSet::constant(n_states, false);
-        let mut kid_color = BitSet::constant(n_states, false);
+        let mut kid_pol = BitSet::constant(n_states, false);
         for &kid in &tree.children[p_idx] {
             if Some(kid) == cur_skip {
                 continue;
             }
             let kid_eff = overrides.get(&kid).unwrap_or(&eff[kid]);
-            kid_color = BitSet::ite(&active[kid], kid_eff, &kid_color);
+            kid_pol = BitSet::ite(&active[kid], kid_eff, &kid_pol);
             seen_active.or_assign(&active[kid]);
         }
         let own = BitSet::constant(n_states, tree.exceptions[p_idx].polarity == 1);
-        let new_eff = BitSet::ite(&seen_active, &kid_color, &own);
+        let new_eff = BitSet::ite(&seen_active, &kid_pol, &own);
         overrides.insert(p_idx, new_eff);
         cur_skip = None;
         cur_parent = tree.parent_idx[p_idx];
     }
 
     let mut seen_active = BitSet::constant(n_states, false);
-    let mut kid_color = BitSet::constant(n_states, false);
+    let mut kid_pol = BitSet::constant(n_states, false);
     for &kid in &tree.root_children {
         if Some(kid) == cur_skip {
             continue;
         }
         let kid_eff = overrides.get(&kid).unwrap_or(&eff[kid]);
-        kid_color = BitSet::ite(&active[kid], kid_eff, &kid_color);
+        kid_pol = BitSet::ite(&active[kid], kid_eff, &kid_pol);
         seen_active.or_assign(&active[kid]);
     }
     let own = BitSet::constant(n_states, tree.base_polarity == 1);
-    BitSet::ite(&seen_active, &kid_color, &own)
+    BitSet::ite(&seen_active, &kid_pol, &own)
 }
 
 fn extract_flip_witness_bitset(
@@ -586,7 +586,7 @@ fn extract_flip_witness_bitset(
     let exc = &tree.exceptions[idx];
     let guard_vars = guard_candidate_vars(&exc.guard_dnf);
 
-    // Phase 1: try flipping a guard variable so active(e) toggles and output color flips.
+    // Phase 1: try flipping a guard variable so active(e) toggles and output polarity flips.
     for &v in &guard_vars {
         if let Some(w) = find_bitset_flip_for_var(tree, idx, v, diff, Some(exc_active), root_eff) {
             return Some(w);
@@ -990,7 +990,7 @@ fn combine_children_bdd(
     eff: &[BddNode],
 ) -> (BddNode, BddNode) {
     let mut seen_active = BDD_FALSE;
-    let mut kid_color = BDD_FALSE;
+    let mut kid_pol = BDD_FALSE;
     let mut conflict = BDD_FALSE;
 
     for &kid in kids {
@@ -999,16 +999,16 @@ fn combine_children_bdd(
         }
         let overlap = mgr.and(seen_active, active[kid]);
         if overlap != BDD_FALSE {
-            let diff_color = mgr.xor(kid_color, eff[kid]);
-            let disagree = mgr.and(overlap, diff_color);
+            let diff_pol = mgr.xor(kid_pol, eff[kid]);
+            let disagree = mgr.and(overlap, diff_pol);
             conflict = mgr.or(conflict, disagree);
         }
-        kid_color = mgr.ite(active[kid], eff[kid], kid_color);
+        kid_pol = mgr.ite(active[kid], eff[kid], kid_pol);
         seen_active = mgr.or(seen_active, active[kid]);
     }
 
     let own = BddManager::constant(own_polarity == 1);
-    let combined = mgr.ite(seen_active, kid_color, own);
+    let combined = mgr.ite(seen_active, kid_pol, own);
     (combined, conflict)
 }
 
@@ -1025,34 +1025,34 @@ fn compute_root_without_bdd(
 
     while let Some(p_idx) = cur_parent {
         let mut seen_active = BDD_FALSE;
-        let mut kid_color = BDD_FALSE;
+        let mut kid_pol = BDD_FALSE;
         for &kid in &tree.children[p_idx] {
             if Some(kid) == cur_skip {
                 continue;
             }
             let kid_eff = *overrides.get(&kid).unwrap_or(&eff[kid]);
-            kid_color = mgr.ite(active[kid], kid_eff, kid_color);
+            kid_pol = mgr.ite(active[kid], kid_eff, kid_pol);
             seen_active = mgr.or(seen_active, active[kid]);
         }
         let own = BddManager::constant(tree.exceptions[p_idx].polarity == 1);
-        let new_eff = mgr.ite(seen_active, kid_color, own);
+        let new_eff = mgr.ite(seen_active, kid_pol, own);
         overrides.insert(p_idx, new_eff);
         cur_skip = None;
         cur_parent = tree.parent_idx[p_idx];
     }
 
     let mut seen_active = BDD_FALSE;
-    let mut kid_color = BDD_FALSE;
+    let mut kid_pol = BDD_FALSE;
     for &kid in &tree.root_children {
         if Some(kid) == cur_skip {
             continue;
         }
         let kid_eff = *overrides.get(&kid).unwrap_or(&eff[kid]);
-        kid_color = mgr.ite(active[kid], kid_eff, kid_color);
+        kid_pol = mgr.ite(active[kid], kid_eff, kid_pol);
         seen_active = mgr.or(seen_active, active[kid]);
     }
     let own = BddManager::constant(tree.base_polarity == 1);
-    mgr.ite(seen_active, kid_color, own)
+    mgr.ite(seen_active, kid_pol, own)
 }
 
 fn verify_robdd_inner(tree: &ValidatedTree) -> PartitionResult {
@@ -1100,8 +1100,8 @@ fn verify_robdd_inner(tree: &ValidatedTree) -> PartitionResult {
         .any_sat(total_conflict, tree.num_vars)
         .map(|assign| assignment_to_map(&assign, &tree.var_names));
 
-    let white_fraction = mgr.sat_fraction(root_eff);
-    let black_fraction = 1.0 - white_fraction;
+    let positive_fraction = mgr.sat_fraction(root_eff);
+    let negative_fraction = 1.0 - positive_fraction;
 
     // Vacuity check & Boolean-derivative Hamming-1 FlipWitness extraction.
     let mut vacuous_exception_ids = Vec::new();
@@ -1132,12 +1132,12 @@ fn verify_robdd_inner(tree: &ValidatedTree) -> PartitionResult {
 
     PartitionResult {
         tier_used: "robdd",
-        is_total_2color: !has_sibling_conflict,
+        is_total_partition: !has_sibling_conflict,
         has_sibling_conflict,
         conflict_witness,
         vacuous_exception_ids,
-        white_fraction,
-        black_fraction,
+        positive_fraction,
+        negative_fraction,
         bdd_nodes,
         flip_witnesses,
     }

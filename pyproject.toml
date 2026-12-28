@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "grayck"
 version = "0.1.0"
-description = "Regenerative deontic interlingua compiler, gray-zone linter, dual-tier 2-color Boolean partition prover (bitset + ROBDD), and @bwc_contract verifier."
+description = "Zero-gray deontic interlingua compiler, ROBDD binary Boolean partition prover, @rule_contract verifier & MCP server (Python + Pure Safe Rust)"
 readme = "README.md"
 authors = [
     { name = "Serhii Kupriienko", email = "61395455+skupriienko@users.noreply.github.com" }
@@ -70,7 +70,6 @@ Issues = "https://github.com/skupriienko/grayck/issues"
 
 [project.scripts]
 grayck = "grayck.cli:main"
-bwc = "grayck.cli:main"
 grayck-mcp = "grayck.mcp_server:main"
 
 [tool.setuptools.packages.find]

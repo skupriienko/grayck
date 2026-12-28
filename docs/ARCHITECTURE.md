@@ -6,7 +6,7 @@ This document specifies the formal semantics, data structures, dual-tier Boolean
 
 ## 1. End-to-End Compiler Pipeline
 
-`grayck` transforms natural-language or semi-structured normative rules into verified, drift-immune, executable Black-and-White Code (`WHITE = 1`, `BLACK = 0`) through seven deterministic stages:
+`grayck` transforms natural-language or semi-structured normative rules into verified, drift-immune, executable binary deontic rules (`POSITIVE = 1`, `NEGATIVE = 0`) through seven deterministic stages:
 
 ```text
   Raw UTF-8 Prose / Multilingual Rule
@@ -30,13 +30,13 @@ This document specifies the formal semantics, data structures, dual-tier Boolean
                  |     - HYPOTHETICAL(premise) ^ MODALITY(action, EXCEPT(g, a, ...))
                  |     - Canonical CNL renderer satisfying P(P(x)) == P(x)
                  v
-  [Stage 6] Dual-Tier 2-Color Boolean Partition Prover (m <= 64 variables)
+  [Stage 6] Dual-Tier Binary Boolean Partition Prover (m <= 64 variables)
                  |     - Tier A (m <= 16): Packed u64 BitSet (2^m states)
                  |     - Tier B (17 <= m <= 64): Hash-Consed ROBDD (UniqueTable + Cache)
                  |     - Sibling conflict proof, vacuous branch detection,
-                 |       exact white/black measure, HD=1 FlipWitness synthesis
+                 |       exact positive/negative measure, HD=1 FlipWitness synthesis
                  v
-  [Stage 7] Targets: Python / Rust (#![forbid(unsafe_code)]) / pytest / @bwc_contract / MCP
+  [Stage 7] Targets: Python / Rust (#![forbid(unsafe_code)]) / pytest / @rule_contract / MCP
 ```
 
 ---
@@ -130,13 +130,13 @@ On the 9.48 MB real-world corpus (91,059 paragraphs), `--scope auto` reduces gra
 
 ---
 
-## 4. Dual-Tier 2-Color Boolean Partition Prover (`<= 64` Variables)
+## 4. Dual-Tier Binary Boolean Partition Prover (`<= 64` Variables)
 
 ### 4.1 Formal Exception-Tree Semantics
 
 A compiled `DeonticRule` (or explicit DNF specification) defines:
 - Boolean guard variables `X = (x_0, ..., x_{m-1})` with `0 <= m <= 64`,
-- Root polarity `p_root in {0, 1}` (`0 = BLACK`, `1 = WHITE`),
+- Root polarity `p_root in {0, 1}` (`0 = NEGATIVE`, `1 = POSITIVE`),
 - A finite acyclic forest of exception nodes `E = {e_1, ..., e_k}`, each with optional `parent(e) in E U {root}`, Disjunctive Normal Form guard `guard(e)` over literals `{+v, -v}`, and declared polarity `pol(e) in {0, 1}`.
 
 First, `validate_and_build_tree` checks `m <= 64`, binary polarities, unique IDs, literal bounds `1 <= |lit| <= m`, valid parent references, and acyclicity via BFS topological order `topo`.
@@ -148,27 +148,27 @@ active(e) = active(parent(e)) & guard(e) otherwise
 ```
 
 **Bottom-Up Effective Polarity and Exact Sibling Conflict (`eff`, `conflict`):**
-For any node `u` (exception or root) with own polarity `p_u` and ordered children `C(u) = [c_1, ..., c_r]`, initialize `seen = FALSE`, `kid_color = FALSE`, `conflict_u = FALSE`. For each `c in C(u)`:
+For any node `u` (exception or root) with own polarity `p_u` and ordered children `C(u) = [c_1, ..., c_r]`, initialize `seen = FALSE`, `kid_pol = FALSE`, `conflict_u = FALSE`. For each `c in C(u)`:
 ```text
 overlap    = seen & active(c)
-disagree   = overlap & (kid_color XOR eff(c))
+disagree   = overlap & (kid_pol XOR eff(c))
 conflict_u = conflict_u | disagree
-kid_color  = ITE(active(c), eff(c), kid_color)
+kid_pol    = ITE(active(c), eff(c), kid_pol)
 seen       = seen | active(c)
 ```
 Finally:
 ```text
-eff(u) = ITE(seen, kid_color, const(p_u))
+eff(u) = ITE(seen, kid_pol, const(p_u))
 ```
 
 Accumulating across all nodes `u in E U {root}`:
 ```text
 total_conflict = OR_{u} conflict_u
 has_sibling_conflict = (total_conflict != FALSE)
-is_total_2color      = !has_sibling_conflict
+is_total_partition   = !has_sibling_conflict
 ```
 
-**Key Semantic Property:** Two overlapping sibling exceptions `c_i` and `c_j` conflict **if and only if** there exists a state `s` where both are active AND their effective subtrees produce **opposite** polarities (`eff(c_i)(s) != eff(c_j)(s)`). Overlapping siblings that agree on polarity (`0` vs `0` or `1` vs `1`) produce zero conflict and remain a valid total 2-color partition. Whenever `has_sibling_conflict == True`, `grayck` extracts the lexicographically minimal `conflict_witness` state `s* in total_conflict`.
+**Key Semantic Property:** Two overlapping sibling exceptions `c_i` and `c_j` conflict **if and only if** there exists a state `s` where both are active AND their effective subtrees produce **opposite** polarities (`eff(c_i)(s) != eff(c_j)(s)`). Overlapping siblings that agree on polarity (`0` vs `0` or `1` vs `1`) produce zero conflict and remain a valid total binary partition. Whenever `has_sibling_conflict == True`, `grayck` extracts the lexicographically minimal `conflict_witness` state `s* in total_conflict`.
 
 **Exact Semantic Vacuity (`diff_e`):**
 For each exception `e in E`, recompute `root_without(e)` by skipping `e` along the ancestor chain `parent(e) -> ... -> root` while reusing unchanged sibling/descendant subtrees:
@@ -177,10 +177,10 @@ diff(e) = active(e) & (root_eff XOR root_without(e))
 ```
 Exception `e` is **semantically vacuous** (dead code / unreachable / redundant polarity / completely shadowed by children or siblings) iff `diff(e) == FALSE`. Every vacuous ID is collected into `vacuous_exception_ids`.
 
-**Exact State-Space Measure (`white_fraction`, `black_fraction`):**
+**Exact State-Space Measure (`positive_fraction`, `negative_fraction`):**
 ```text
-white_fraction = |{ s in {0,1}^m : root_eff(s) = 1 }| / 2^m
-black_fraction = 1.0 - white_fraction
+positive_fraction = |{ s in {0,1}^m : root_eff(s) = 1 }| / 2^m
+negative_fraction = 1.0 - positive_fraction
 ```
 
 ### 4.2 Dual-Tier Execution Strategy
@@ -208,25 +208,25 @@ and extracts the minimal witness across three prioritized phases:
 2. **Phase 2 (Ancestor/Scope Toggle):** For `v in 0..m`, search `cand = diff(e) & d(root_eff)/dx_v & d(active(e))/dx_v`.
 3. **Phase 3 (General Decision Toggle):** For `v in 0..m`, search `cand = diff(e) & d(root_eff)/dx_v`.
 
-In Tier B (ROBDD), `s1 = any_sat(cand)` runs in `O(m)` time down the reduced DAG, and `s0` flips bit `v` of `s1`. In Tier A (bitset), `s1` is the lowest set bit in `diff` whose neighbor `s0 = s1 ^ (1 << (m - 1 - v))` flips `root_eff` (and deactivates `active(e)` in Phases 1-2). The resulting `FlipWitness(exception_id, depth, flipped_var, base_state, flipped_state, polarity_before, polarity_after)` directly drives `emit_pytest_suite()` and `@bwc_contract.bwc_verify()`.
+In Tier B (ROBDD), `s1 = any_sat(cand)` runs in `O(m)` time down the reduced DAG, and `s0` flips bit `v` of `s1`. In Tier A (bitset), `s1` is the lowest set bit in `diff` whose neighbor `s0 = s1 ^ (1 << (m - 1 - v))` flips `root_eff` (and deactivates `active(e)` in Phases 1-2). The resulting `FlipWitness(exception_id, depth, flipped_var, base_state, flipped_state, polarity_before, polarity_after)` directly drives `emit_pytest_suite()` and `@rule_contract.rule_verify()`.
 
 ---
 
-## 6. `@bwc_contract` Behavioral Isomorphism and Code Generation
+## 6. `@rule_contract` Behavioral Isomorphism and Code Generation
 
-`@bwc_contract(spec, white_value=True, black_value=False, strict=False, verify_on_decorate=False)` binds a natural-language specification directly to a Python implementation function `fn`:
+`@rule_contract(spec, positive_value=True, negative_value=False, strict=False, verify_on_decorate=False)` binds a natural-language specification directly to a Python implementation function `fn`:
 
-1. At decoration time, `grayck` compiles `spec` to a `CanonicalFormula` and verifies its 2-color partition (`PartitionReport`), attaching `.bwc_result`, `.bwc_partition`, `.bwc_sha256`, `.bwc_formula`, `.bwc_table()`, `.bwc_emit_python()`, `.bwc_emit_pytest()`, and `.bwc_verify()`.
+1. At decoration time, `grayck` compiles `spec` to a `CanonicalFormula` and verifies its binary partition (`PartitionReport`), attaching `.rule_result`, `.rule_partition`, `.rule_sha256`, `.rule_formula`, `.rule_table()`, `.rule_emit_python()`, `.rule_emit_pytest()`, and `.rule_verify()`.
 2. Under `strict=True`, decoration fails immediately with `GrayCodeError` if `spec` contains any gray tokens, security flags, sibling conflicts, or vacuous exceptions.
-3. Calling `fn.bwc_verify()` proves behavioral correspondence between `fn` and the compiled specification `root_eff`:
+3. Calling `fn.rule_verify()` proves behavioral correspondence between `fn` and the compiled specification `root_eff`:
    - **Base-State Anchor:** Verifies `fn(all False) == expected(root_eff(all False))`.
    - **MC/DC Boundary Verification:** For every synthesized `HD = 1` `FlipWitness`, invokes `fn(base_state)` and `fn(flipped_state)` and proves both match `(polarity_before, polarity_after)` across the exact guard boundary.
    - **Exhaustive Truth-Table Isomorphism (`m <= 8`):** For compact contracts up to 8 variables (`<= 256` rows), checks `fn(s) == expected(root_eff(s))` on **every** state `s in {0, 1}^m`, establishing a total functional bijection between prose specification and live Python code.
-   - On any divergence, `bwc_verify()` raises `GrayCodeError` carrying the exact minimal `counterexample` dict (`context`, `state`, `expected`, `actual`, `expected_polarity`).
+   - On any divergence, `rule_verify()` raises `GrayCodeError` carrying the exact minimal `counterexample` dict (`context`, `state`, `expected`, `actual`, `expected_polarity`).
 
 Code generation (`src/grayck/codegen.py`) emits three deterministic artifacts with keyword/identifier sanitization:
 - **Python 3.10+ (`emit_python_function`):** Typed nested `if` evaluator matching AST precedence.
-- **Pure Safe Rust (`emit_rust_function`):** `#![forbid(unsafe_code)]`, `#[must_use]`, `pub enum Decision { Black, White }`.
+- **Pure Safe Rust (`emit_rust_function`):** `#![forbid(unsafe_code)]`, `#[must_use]`, `pub enum Decision { Negative, Positive }`.
 - **Standalone pytest (`emit_pytest_suite`):** `test_<fn>_base_state` plus one `test_<fn>_flip_exc_<id>_depth_<d>_<var>` per `HD = 1` witness asserting `before == expected_before`, `after == expected_after`, and `before != after`.
 
 ---
@@ -294,7 +294,7 @@ Median latency in microseconds per verification call (`us/call`), exact BDD node
 Verified in `tests/integration/test_corpus_and_wikipedia.py` across **12 typologically diverse languages** spanning 8 language families and scripts (**EN, UK, DE, FR, ES, PL, JA, ZH, AR, FI, TR, EU**) on 3 parallel CC-BY-SA 4.0 Wikipedia topics (*Lease / Landlord-Tenant Law*, *Deontic Logic*, and *Boolean Satisfiability Problem*):
 - **Cross-Lingual Formula & SHA-256 Convergence:** **12 / 12 languages (100%)** converge onto the exact same canonical AST and SHA-256 digest per topic (`match_rate == 1.0`, `converged == True`).
 - **Idempotence (`P(P(x)) == P(x)`):** **100%** across all native leads and canonical rules.
-- **2-Color Partition Determinism:** **12 / 12** produce `is_total_2color == True`, `has_sibling_conflict == False`, `vacuous_exception_ids == ()`, `white_fraction == 0.75`, `black_fraction == 0.25`, and `2` exact `HD = 1` flip witnesses.
+- **Binary Partition Determinism:** **12 / 12** produce `is_total_partition == True`, `has_sibling_conflict == False`, `vacuous_exception_ids == ()`, `positive_fraction == 0.75`, `negative_fraction == 0.25`, and `2` exact `HD = 1` flip witnesses.
 - **Rust-vs-Python Multilingual Parity:** **12 / 12 (100%)** exact match across unspaced CJK (JA, ZH), RTL Arabic (AR), Cyrillic (UK), agglutinative (FI, TR, EU), and European Latin scripts.
 
 ---
@@ -305,14 +305,14 @@ Severity (`S`: 1-10), Occurrence (`O`: 1-10), Detection (`D`: 1-10), and AIAG-VD
 
 | ID | Failure Mode | Effect | S | O | D | AP | Poka-Yoke Control & Automated Test |
 | :--- | :--- | :--- | ---: | ---: | ---: | :--- | :--- |
-| **FM-01** | Multi-hop paraphrase or cross-lingual semantic drift breaks nested exceptions | Downstream agents or services invert obligation polarity | 9 | 2 | 1 | **L** | Quotient Lexicon `pi` + deterministic AST/CNL (`test_five_rental_variants_converge_to_exact_formula_and_sha256`, `test_wikipedia_lease_12_languages_exact_convergence_and_2color_determinism`) |
+| **FM-01** | Multi-hop paraphrase or cross-lingual semantic drift breaks nested exceptions | Downstream agents or services invert obligation polarity | 9 | 2 | 1 | **L** | Quotient Lexicon `pi` + deterministic AST/CNL (`test_five_rental_variants_converge_to_exact_formula_and_sha256`, `test_wikipedia_lease_12_languages_exact_convergence_and_partition_determinism`) |
 | **FM-02** | CNL round-trip non-idempotence (`P(P(x)) != P(x)`) via reserved articles/connectives | Hash instability across repeated compilation passes | 8 | 1 | 1 | **L** | `_RESERVED_TERM_TOKENS` & `_RESERVED_GUARD_TOKENS` guards (`test_compiler_cnl_roundtrip_projection_idempotence`, 2,014/2,014 real-world corpus benchmark) |
 | **FM-03** | Unquantified scalar hedge or orphan pronoun ships in normative contract | Ambiguous runtime behavior ("gray zone" dispute) | 8 | 2 | 1 | **L** | `GRAY-HEDGE` (<= 2-token same-sentence numeric bound) & `GRAY-ANAPHORA` (`test_mutation_hedge_numeric_bound_distance_exact_2_vs_3`, `test_scope_auto_vs_strict_and_gray_tokens`) |
 | **FM-04** | False-positive gray-token alert flood on non-normative documentation | Developer alert fatigue; linter disabled in CI | 5 | 2 | 1 | **L** | `--scope auto` normative modality guard (95.93% noise reduction on 91,059 corpus paragraphs; `test_opt_in_local_corpus_calibration_readonly`) |
 | **FM-05** | Hidden BiDi override, null byte, or shell injection in rule text | Trojan Source spoofing or CWE-78 command execution | 10 | 1 | 1 | **L** | Pre-canonical raw byte scanner (`scan_security`) + `shell=False` worker launch (`test_mutation_security_flags_individual_triggers`, `bandit -q -r src`) |
 | **FM-06** | Overlapping sibling exceptions with contradictory polarities | Undefined / order-dependent decision on overlapping states | 9 | 2 | 1 | **L** | Exact `active(i) & active(j) & (eff(i) XOR eff(j))` prover emitting minimal `conflict_witness` (`test_mutation_sibling_same_polarity_vs_opposite_polarity`) |
 | **FM-07** | Dead / shadowed / redundant exception branch left silently in spec | False compliance assurance; unreachable business rule | 7 | 2 | 1 | **L** | Exact `diff_e = active(e) & (root_eff XOR root_without_e)` check (`test_partition_sibling_conflict_and_vacuous_detection`) |
-| **FM-08** | Live Python implementation diverges from prose spec on inner exception | Production bug at boundary (e.g., forgetting `winter` override) | 9 | 2 | 1 | **L** | `@bwc_contract` `.bwc_verify()` running base + `HD=1` MC/DC witnesses + exhaustive table `m <= 8` (`test_bwc_contract_decorator_passes_and_catches_bugs`, `test_mutation_negated_guard_and_contract_boundary`) |
+| **FM-08** | Live Python implementation diverges from prose spec on inner exception | Production bug at boundary (e.g., forgetting `winter` override) | 9 | 2 | 1 | **L** | `@rule_contract` `.rule_verify()` running base + `HD=1` MC/DC witnesses + exhaustive table `m <= 8` (`test_rule_contract_decorator_passes_and_catches_bugs`, `test_mutation_negated_guard_and_contract_boundary`) |
 | **FM-09** | Tier A (`u64` bitset, `m <= 16`) diverges from Tier B (ROBDD, `17..64`) | Silent verification discrepancy across variable-count boundary | 9 | 1 | 1 | **L** | Shared MSB-first var ordering + Hypothesis differential oracle (`test_bitset_and_robdd_exact_equivalence`, `test_mutation_tier_boundary_16_bitset_vs_17_robdd`, Rust `test_16_var_bitset_vs_robdd_exact_parity`) |
 | **FM-10** | Rust `grayck-worker` diverges from Python fallback on CJK, decimals, or offsets | Non-deterministic CI results between Rust and pure-Python envs | 8 | 1 | 1 | **L** | Shared `_is_cjk_char`, decimal-token retention, and pre-replacement lint parity (`test_rust_worker_1to1_parity_when_available`, `test_wikipedia_12_languages_rust_python_parity`, 29/29 corpus parity) |
 | **FM-11** | Long prose paragraph with `> 64` extracted guard tokens crashes compiler | Unhandled `ValueError` during bulk corpus or doc ingestion | 7 | 1 | 1 | **L** | `len(rule.variables) <= 64` guard before auto-partition in `compile_to_csi` + SplitMix64 fuzzing (`test_splitmix64_fuzz_scanner_and_compiler_robustness`, 0/91,059 corpus crashes) |

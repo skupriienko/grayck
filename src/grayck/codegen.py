@@ -98,30 +98,30 @@ def emit_python_function(
     rule: DeonticRule,
     func_name: str = "evaluate_rule",
     *,
-    white_label: Any = "WHITE",
-    black_label: Any = "BLACK",
+    positive_label: Any = "POSITIVE",
+    negative_label: Any = "NEGATIVE",
 ) -> str:
     """Emit a clean, typed, zero-gray Python 3.10+ evaluator function for ``rule``."""
     fn = _safe_py_ident(func_name, fallback="evaluate_rule")
     var_names = _collect_rule_vars(rule)
     params = ", ".join(f"{_safe_py_ident(v)}: bool = False" for v in var_names)
 
-    if isinstance(white_label, bool) and isinstance(black_label, bool):
+    if isinstance(positive_label, bool) and isinstance(negative_label, bool):
         ret_type = "bool"
-    elif isinstance(white_label, str) and isinstance(black_label, str):
+    elif isinstance(positive_label, str) and isinstance(negative_label, str):
         ret_type = "str"
     else:
         ret_type = "object"
 
     def _val(pol: int) -> str:
-        return repr(white_label if pol == 1 else black_label)
+        return repr(positive_label if pol == 1 else negative_label)
 
     lines: list[str] = [
         "from __future__ import annotations",
         "",
         "",
         f"def {fn}({params}) -> {ret_type}:",
-        f'    """Deterministic 2-color evaluator for: {rule.render()}"""',
+        f'    """Deterministic binary evaluator for: {rule.render()}"""',
     ]
 
     def _emit_branches(branches: tuple[ExceptBranch, ...], indent: int) -> None:
@@ -150,18 +150,18 @@ def emit_rust_function(
     params = ", ".join(f"{_safe_rust_ident(v)}: bool" for v in var_names)
 
     def _val(pol: int) -> str:
-        return "Decision::White" if pol == 1 else "Decision::Black"
+        return "Decision::Positive" if pol == 1 else "Decision::Negative"
 
     lines: list[str] = [
         "#![forbid(unsafe_code)]",
         "",
         "#[derive(Debug, Clone, Copy, PartialEq, Eq)]",
         "pub enum Decision {",
-        "    Black,",
-        "    White,",
+        "    Negative,",
+        "    Positive,",
         "}",
         "",
-        f"/// Deterministic 2-color evaluator for: {rule.render()}",
+        f"/// Deterministic binary evaluator for: {rule.render()}",
         "#[must_use]",
         f"pub fn {fn}({params}) -> Decision {{",
     ]
@@ -190,15 +190,15 @@ def emit_pytest_suite(
     func_name: str = "evaluate_rule",
     module_name: str = "generated_rule",
     *,
-    white_label: Any = "WHITE",
-    black_label: Any = "BLACK",
+    positive_label: Any = "POSITIVE",
+    negative_label: Any = "NEGATIVE",
 ) -> str:
     """Emit deterministic pytest suite covering the base state and every Hamming-1 FlipWitness."""
     fn = _safe_py_ident(func_name, fallback="evaluate_rule")
     mod = ".".join(_safe_py_ident(p, fallback="generated_rule") for p in module_name.split("."))
 
     def _val(pol: int) -> str:
-        return repr(white_label if pol == 1 else black_label)
+        return repr(positive_label if pol == 1 else negative_label)
 
     def _kwargs_str(state: dict[str, bool]) -> str:
         return ", ".join(

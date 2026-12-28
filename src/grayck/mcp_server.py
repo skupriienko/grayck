@@ -77,7 +77,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "grayck_verify_partition",
         "description": (
-            "Verify total 2-color Boolean partitioning, sibling exception conflicts, "
+            "Verify total binary Boolean partitioning, sibling exception conflicts, "
             "vacuous branches, and Hamming-1 flip witnesses from prose or explicit DNF (up to 64 vars)."
         ),
         "inputSchema": {
@@ -125,8 +125,8 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                 "lang": {"type": "string", "enum": ["python", "rust", "pytest"], "default": "python"},
                 "func_name": {"type": "string", "default": "evaluate_rule"},
                 "module_name": {"type": "string", "default": "generated_rule"},
-                "white_label": {"type": "string", "default": "WHITE"},
-                "black_label": {"type": "string", "default": "BLACK"},
+                "positive_label": {"type": "string", "default": "POSITIVE"},
+                "negative_label": {"type": "string", "default": "NEGATIVE"},
                 "force_python": {"type": "boolean", "default": False},
             },
         },
@@ -246,8 +246,8 @@ def call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         lang = str(arguments.get("lang", "python"))
         func_name = str(arguments.get("func_name", "evaluate_rule"))
         module_name = str(arguments.get("module_name", "generated_rule"))
-        white_label = str(arguments.get("white_label", "WHITE"))
-        black_label = str(arguments.get("black_label", "BLACK"))
+        positive_label = str(arguments.get("positive_label", "POSITIVE"))
+        negative_label = str(arguments.get("negative_label", "NEGATIVE"))
         force_python = bool(arguments.get("force_python", False))
         res = compile_to_csi(arguments["text"], force_python=force_python)
         rule = res.formula.rule
@@ -255,8 +255,8 @@ def call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             code = emit_python_function(
                 rule,
                 func_name=func_name,
-                white_label=white_label,
-                black_label=black_label,
+                positive_label=positive_label,
+                negative_label=negative_label,
             )
         elif lang == "rust":
             code = emit_rust_function(rule, func_name=func_name)
@@ -267,8 +267,8 @@ def call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                 report,
                 func_name=func_name,
                 module_name=module_name,
-                white_label=white_label,
-                black_label=black_label,
+                positive_label=positive_label,
+                negative_label=negative_label,
             )
         else:
             raise ValueError(f"Unsupported lang: {lang!r}")

@@ -70,7 +70,7 @@ def verify_partition(
     *,
     force_python: bool = False,
 ) -> dict[str, Any]:
-    """Verify total 2-color Boolean partition via Rust worker (bitset/ROBDD) or Python fallback."""
+    """Verify total binary Boolean partition via Rust worker (bitset/ROBDD) or Python fallback."""
     if not force_python:
         payload: dict[str, Any] = {
             "op": "verify_partition",

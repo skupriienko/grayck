@@ -155,10 +155,10 @@ def test_bitset_and_robdd_exact_equivalence(
     res_bit = verify_partition_py(num_vars, var_names, base_pol, exceptions, force_tier="bitset")
     res_bdd = verify_partition_py(num_vars, var_names, base_pol, exceptions, force_tier="robdd")
 
-    assert res_bit["is_total_2color"] == res_bdd["is_total_2color"]
+    assert res_bit["is_total_partition"] == res_bdd["is_total_partition"]
     assert res_bit["has_sibling_conflict"] == res_bdd["has_sibling_conflict"]
     assert res_bit["conflict_witness"] == res_bdd["conflict_witness"]
     assert res_bit["vacuous_exception_ids"] == res_bdd["vacuous_exception_ids"]
-    assert res_bit["white_fraction"] == res_bdd["white_fraction"]
-    assert res_bit["black_fraction"] == res_bdd["black_fraction"]
+    assert res_bit["positive_fraction"] == res_bdd["positive_fraction"]
+    assert res_bit["negative_fraction"] == res_bdd["negative_fraction"]
     assert res_bit["flip_witnesses"] == res_bdd["flip_witnesses"]

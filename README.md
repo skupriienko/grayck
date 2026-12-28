@@ -7,7 +7,7 @@
 [![Rust: Safe Core](https://img.shields.io/badge/rust-%23!%5Bforbid(unsafe__code)%5D-orange.svg)](docs/ARCHITECTURE.md)
 [![Types: Mypy Strict](https://img.shields.io/badge/types-mypy%20strict-blue.svg)](https://mypy-lang.org/)
 
-**`grayck`** (Black-and-White Code compiler) compiles natural-language normative rules and nested exceptions into an idempotent canonical deontic AST (`P(P(x)) = P(x)`), lints ambiguous gray tokens, proves total 2-color Boolean partitioning up to 64 variables (packed `u64` bitset + hash-consed ROBDD), synthesizes Hamming-distance-1 (`HD = 1`) `pytest` flip-tests via `@bwc_contract`, and runs with zero third-party dependencies plus an optional `#![forbid(unsafe_code)]` Pure Safe Rust worker and 6-tool Stdio MCP server.
+**`grayck`** (Deterministic deontic rule compiler) compiles natural-language normative rules and nested exceptions into an idempotent canonical deontic AST (`P(P(x)) = P(x)`), lints ambiguous gray tokens, proves total binary Boolean partitioning up to 64 variables (packed `u64` bitset + hash-consed ROBDD), synthesizes Hamming-distance-1 (`HD = 1`) `pytest` flip-tests via `@rule_contract`, and runs with zero third-party dependencies plus an optional `#![forbid(unsafe_code)]` Pure Safe Rust worker and 6-tool Stdio MCP server.
 
 ---
 
@@ -44,17 +44,17 @@ Natural-language rules with nested exceptions ("You pay for repairs, except in t
                        EXCEPT(winter, responsible(you, garden))))
   SHA-256 Digest:  39eb16d498852539b501e408604d72e8a13ffbaa17047e8efd24c71953c3fbd5
   Fixed Point:     compile_to_csi(res.canonical_cnl).sha256 == res.sha256   (100% P(P(x)) == P(x))
-  2-Color Proof:   total_2color=True, conflicts=0, vacuous=[], white=0.75, black=0.25, HD=1 flips=2
+  Binary Proof:    total_partition=True, conflicts=0, vacuous=[], positive=0.75, negative=0.25, HD=1 flips=2
 ```
 
 ---
 
-## Quickstart (`@bwc_contract`)
+## Quickstart (`@rule_contract`)
 
-Bind a prose specification directly to a live Python function, prove total 2-color partitioning, catch missing exception branches with minimal `HD = 1` counterexamples, and emit standalone `pytest` or Rust code:
+Bind a prose specification directly to a live Python function, prove total binary partitioning, catch missing exception branches with minimal `HD = 1` counterexamples, and emit standalone `pytest` or Rust code:
 
 ```python
-from grayck import GrayCodeError, bwc_contract, compile_to_csi
+from grayck import GrayCodeError, compile_to_csi, rule_contract
 
 SPEC = (
     "Say you rent a flat with a small garden. Your contract says you pay for repairs, "
@@ -62,23 +62,23 @@ SPEC = (
     "when the garden is your problem again."
 )
 
-@bwc_contract(SPEC, white_value="tenant", black_value="landlord", verify_on_decorate=True)
+@rule_contract(SPEC, positive_value="tenant", negative_value="landlord", verify_on_decorate=True)
 def who_pays(*, garden: bool = False, winter: bool = False) -> str:
     if garden and not winter:
         return "landlord"
     return "tenant"
 
-assert who_pays.bwc_verify()["verified"] is True
-assert len(who_pays.bwc_table()) == 4
-print(who_pays.bwc_emit_pytest(module_name="rental_rules"))
+assert who_pays.rule_verify()["verified"] is True
+assert len(who_pays.rule_table()) == 4
+print(who_pays.rule_emit_pytest(module_name="rental_rules"))
 
 # A buggy implementation that forgets the inner winter exception fails immediately:
-@bwc_contract(SPEC, white_value="tenant", black_value="landlord")
+@rule_contract(SPEC, positive_value="tenant", negative_value="landlord")
 def buggy_who_pays(*, garden: bool = False, winter: bool = False) -> str:
     return "landlord" if garden else "tenant"
 
 try:
-    buggy_who_pays.bwc_verify()
+    buggy_who_pays.rule_verify()
 except GrayCodeError as err:
     # Exact minimal HD=1 counterexample:
     # {'state': {'garden': True, 'winter': True}, 'expected': 'tenant', 'actual': 'landlord'}
@@ -103,9 +103,9 @@ When `rust/target/release/grayck-worker` is built (or pointed to via `GRAYCK_WOR
 
 ---
 
-## CLI Usage (`grayck` / `bwc`)
+## CLI Usage (`grayck`)
 
-Both `grayck` and `bwc` expose 7 deterministic subcommands with `--json`, `--strict`, `--scope auto|normative|strict`, `--glossary`, and `--force-python`:
+`grayck` exposes 7 deterministic subcommands with `--json`, `--strict`, `--scope auto|normative|strict`, `--glossary`, and `--force-python`:
 
 ```bash
 # 1. Compile prose to canonical AST, SHA-256 digest, canonical CNL, and partition summary
@@ -114,7 +114,7 @@ grayck compile "Services must encrypt payloads, except on loopback, unless audit
 # 2. Lint for gray tokens (GRAY-HEDGE, GRAY-ANAPHORA) and security markers (BiDi, null byte, shell)
 grayck lint "Requests usually finish fast. It must retry." --scope strict --strict --json
 
-# 3. Verify 2-color partition completeness, sibling conflicts, vacuous branches, and HD=1 witnesses
+# 3. Verify binary partition completeness, sibling conflicts, vacuous branches, and HD=1 witnesses
 grayck verify "Users may read documents, except in secrets, except when role is admin." --table
 
 # 4. Generate typed Python, Pure Safe Rust (#![forbid(unsafe_code)]), or Hamming-1 pytest suites
@@ -142,7 +142,7 @@ grayck benchmark --vars 24 --json
 | :--- | :--- |
 | `grayck_compile` | Compile prose into canonical deontic AST, SHA-256 digest, canonical CNL, and partition summary |
 | `grayck_lint` | Scan for security flags (`null_byte`, `bidi_control`, `shell_injection`), normative scope, and gray tokens |
-| `grayck_verify_partition` | Prove total 2-color partitioning, sibling conflict freedom, non-vacuity, and `HD = 1` witnesses (`<= 64` vars) |
+| `grayck_verify_partition` | Prove total binary partitioning, sibling conflict freedom, non-vacuity, and `HD = 1` witnesses (`<= 64` vars) |
 | `grayck_codegen` | Emit deterministic Python, Pure Safe Rust (`#![forbid(unsafe_code)]`), or `HD = 1` `pytest` suites |
 | `grayck_converge` | Verify multi-hop `P(P(x)) = P(x)` convergence between an anchor rule and candidate paraphrases/translations |
 | `grayck_learn_glossary` | Mine reusable `QuotientPin` mappings from Markdown glossaries and RFC tables |
@@ -169,7 +169,7 @@ Measured on a **9.478 MB real-world multi-source corpus** (29 Markdown publicati
 | **Rust `grayck-worker` (oneshot subprocess / file)** | **1.2899 s** | **7.35 MB/s** | **11.43x** | **0 / 29** |
 | **Pure-Python fallback (`force_python=True`)** | 14.7393 s | 0.64 MB/s | 1.00x | baseline |
 
-### Dual-Tier 2-Color Partition Prover Latency (2 to 64 Variables)
+### Dual-Tier Binary Partition Prover Latency (2 to 64 Variables)
 
 | Workload | Tier | State Space | BDD Nodes | `HD=1` Witnesses | Rust Native (`grayck_core`) | Rust Worker (stdio IPC) | Pure-Python Fallback |
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
@@ -193,18 +193,18 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full methodology, per-group
 | **1. Natural-Language De-Lexicalization** | **Yes** | No | Partial | No | No | No | **Yes** | No | Partial |
 | **2. Gray-Token / Anaphora Lint** | **Yes** | No | No | No | No | No | Partial | No | No |
 | **3. Defeasible Exception Priority** | **Yes** | **Yes** | **Yes** | Partial | Partial | Partial | No | Partial | No |
-| **4. 2-Color Completeness & Conflict Prover** | **Yes** | Partial | Partial | **Yes** | No | No | Partial | **Yes** | No |
+| **4. Binary Completeness & Conflict Prover** | **Yes** | Partial | Partial | **Yes** | No | No | Partial | **Yes** | No |
 | **5. Vacuous-Branch Detection** | **Yes** | Partial | Partial | **Yes** | Partial | No | No | Partial | No |
 | **6. Auto `HD = 1` Flip-Test Synthesis** | **Yes** | No | No | Partial | No | No | No | No | No |
 | **7. Zero-Dep Python + Safe Rust Parity** | **Yes** | No | No | Partial | No | No | No | No | No |
-| **8. Inline `@bwc_contract` Python Decorator** | **Yes** | No | No | No | No | No | No | Partial | Partial |
+| **8. Inline `@rule_contract` Python Decorator** | **Yes** | No | No | No | No | No | No | Partial | Partial |
 | **9. Multi-Hop Drift Immunity (`P^2 = P`)** | **Yes** | No | No | No | No | No | Partial | No | No |
 | **10. Native Agentic MCP Compiler Server** | **Yes** | No | No | Partial | Partial | Partial | No | Partial | Partial |
 
 **Why `grayck` Wins Its Wedge:**
 - **No DSL tax:** Ingests natural-language normative clauses directly instead of requiring OCaml/OPAM (Catala), Haskell/ASP (L4), Prolog (APE), or bespoke policy stores (Cedar/Rego/OpenFGA) before analysis can run.
 - **Exact verification without SMT baggage:** Dual-tier packed `u64` bitset (`<= 16` vars) + hash-consed ROBDD (`17..64` vars) proves sibling conflict-freedom, vacuity, and exact state fractions in sub-millisecond time without external Z3/`cvc5` binaries.
-- **Prose-to-code-to-test closure:** `@bwc_contract` verifies live Python implementations against synthesized DO-178C MC/DC-style `HD = 1` flip witnesses, while `grayck-mcp` enforces `P(P(x)) = P(x)` fixed-point convergence across multi-agent LLM hops.
+- **Prose-to-code-to-test closure:** `@rule_contract` verifies live Python implementations against synthesized DO-178C MC/DC-style `HD = 1` flip witnesses, while `grayck-mcp` enforces `P(P(x)) = P(x)` fixed-point convergence across multi-agent LLM hops.
 
 See [docs/COMPETITIVE_RESEARCH.md](docs/COMPETITIVE_RESEARCH.md) for deep-dive profiles of all 7 competitor categories, 2024-2026 peer-reviewed/arXiv citations (POPL, ICFP, OOPSLA, MLSys, CAV 2026), and contrarian risk analysis.
 

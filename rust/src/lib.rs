@@ -4,7 +4,7 @@
 //! - `canonical`: FIPS 180-4 SHA-256, 64-bit FNV-1a, and idempotent text canonicalization.
 //! - `scanner`: Security byte scan, Quotient Lexicon Trie, normative scope detector,
 //!   gray-token linter, and Damerau-Levenshtein canonical advisor.
-//! - `bdd`: Dual-tier Boolean 2-color partition verifier (`u64` bitset for `<= 16` vars,
+//! - `bdd`: Dual-tier binary Boolean partition verifier (`u64` bitset for `<= 16` vars,
 //!   hash-consed ROBDD for `17..=64` vars).
 //! - `handle_json_line`: Zero-dependency JSON-over-stdio dispatcher for `grayck-worker`.
 
@@ -299,8 +299,8 @@ fn serialize_partition_result(r: &PartitionResult) -> String {
     let mut out = String::with_capacity(512);
     out.push_str("{\"ok\":true,\"tier_used\":");
     out.push_str(&json::quote_str(r.tier_used));
-    out.push_str(",\"is_total_2color\":");
-    out.push_str(if r.is_total_2color { "true" } else { "false" });
+    out.push_str(",\"is_total_partition\":");
+    out.push_str(if r.is_total_partition { "true" } else { "false" });
     out.push_str(",\"has_sibling_conflict\":");
     out.push_str(if r.has_sibling_conflict { "true" } else { "false" });
     out.push_str(",\"conflict_witness\":");
@@ -315,10 +315,10 @@ fn serialize_partition_result(r: &PartitionResult) -> String {
         }
         out.push_str(&id.to_string());
     }
-    out.push_str("],\"white_fraction\":");
-    out.push_str(&json::format_f64(r.white_fraction));
-    out.push_str(",\"black_fraction\":");
-    out.push_str(&json::format_f64(r.black_fraction));
+    out.push_str("],\"positive_fraction\":");
+    out.push_str(&json::format_f64(r.positive_fraction));
+    out.push_str(",\"negative_fraction\":");
+    out.push_str(&json::format_f64(r.negative_fraction));
     out.push_str(",\"bdd_nodes\":");
     out.push_str(&r.bdd_nodes.to_string());
     out.push_str(",\"flip_witnesses\":[");

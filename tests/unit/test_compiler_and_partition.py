@@ -119,8 +119,8 @@ def test_generic_software_and_policy_rules() -> None:
     assert r1.formula.rule.modality == "OBLIGATION"
     assert r1.formula.rule.variables == ("loopback", "audit_mode")
     assert r1.partition is not None
-    assert r1.partition.is_total_2color is True
-    assert r1.partition.white_fraction == 0.75
+    assert r1.partition.is_total_partition is True
+    assert r1.partition.positive_fraction == 0.75
     assert compile_to_csi(r1.canonical_cnl, force_python=True).sha256 == r1.sha256
 
     r2 = compile_to_csi(
@@ -162,11 +162,11 @@ def test_partition_bitset_and_truth_table() -> None:
     res = compile_to_csi(FIVE_RENTAL_VARIANTS[0][1], force_python=True)
     report = verify_rule_partition(res.formula.rule, force_python=True)
     assert report.tier_used == "bitset"
-    assert report.is_total_2color is True
+    assert report.is_total_partition is True
     assert report.has_sibling_conflict is False
     assert report.vacuous_exception_ids == ()
-    assert report.white_fraction == pytest.approx(0.75)
-    assert report.black_fraction == pytest.approx(0.25)
+    assert report.positive_fraction == pytest.approx(0.75)
+    assert report.negative_fraction == pytest.approx(0.25)
     assert len(report.flip_witnesses) == 2
 
     w_garden, w_winter = report.flip_witnesses
@@ -182,9 +182,9 @@ def test_partition_bitset_and_truth_table() -> None:
 
     table = report.truth_table()
     assert len(table) == 4
-    black_rows = [row for row in table if row["color"] == "BLACK"]
-    assert len(black_rows) == 1
-    assert black_rows[0]["state"] == {"garden": True, "winter": False}
+    negative_rows = [row for row in table if row["decision"] == "NEGATIVE"]
+    assert len(negative_rows) == 1
+    assert negative_rows[0]["state"] == {"garden": True, "winter": False}
 
 
 def test_partition_sibling_conflict_and_vacuous_detection() -> None:
@@ -201,7 +201,7 @@ def test_partition_sibling_conflict_and_vacuous_detection() -> None:
     )
     report = verify_rule_partition(rule, force_python=True)
     assert report.has_sibling_conflict is True
-    assert report.is_total_2color is False
+    assert report.is_total_partition is False
     assert report.conflict_witness == {"a": True, "b": True}
 
     # Vacuous exception: child has same polarity as parent (0 -> 0) and no differing children.
@@ -258,11 +258,11 @@ def test_partition_robdd_tier_24_and_40_vars() -> None:
             n_vars, var_names, 1, exceptions, force_python=True
         )
         assert report.tier_used == "robdd"
-        assert report.is_total_2color is True
+        assert report.is_total_partition is True
         assert report.vacuous_exception_ids == ()
         # Base 1, -1/2 (v0), +1/4 (v0 & v1), -1/8 (v0 & v1 & v_last) = 0.625
-        assert report.white_fraction == pytest.approx(0.625)
-        assert report.black_fraction == pytest.approx(0.375)
+        assert report.positive_fraction == pytest.approx(0.625)
+        assert report.negative_fraction == pytest.approx(0.375)
         assert report.bdd_nodes > 0
         assert len(report.flip_witnesses) == 3
         with pytest.raises(ValueError, match="at most 8"):
